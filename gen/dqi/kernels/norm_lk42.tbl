@@ -1,0 +1,71 @@
+# norm42: the norm L -> K, N(a + b y) = a^2 + a b + x^11 b^2, from the product table gen/dqi/kernels/k42_gf4.tbl
+# made by docs/dqi/tools/kern_tables.py norm42; inputs a (bits 0-11) and b (bits 12-23), as in mulL
+kernel norm-lk42
+regs u:24 z:12
+target normLK
+and 1 1000 79d
+and c40 c40000 1f
+and c41 c41000 782
+and 43f 43f000 acd
+and bc0 bc0000 516
+and fff fff000 fdb
+and eed eed000 b2a
+and f76 f76000 93d
+and 19b 19b000 217
+and 35b 35b000 7b
+and af6 af6000 f89
+and 9ad 9ad000 ff2
+and 620 620000 f3a
+and 800 800000 3e
+and e20 e20000 f04
+and 811 811000 288
+and 82c 82c000 f0e
+and 3d 3d000 d86
+and 1e 1e000 510
+and 408 408000 e4f
+and 416 416000 b5f
+and 80f 80f000 9d7
+and c24 c24000 a1e
+and 42b 42b000 3c9
+and 37d 37d000 cb0
+and 32c 32c000 8f0
+and 51 51000 440
+and 996 996000 90d
+and 608 608000 eb7
+and f9e f9e000 7ba
+and aeb aeb000 207
+and 524 524000 f4a
+and fcf fcf000 d4d
+and 4e5 4e5000 4f2
+and 9d8 9d8000 33a
+and d3d d3d000 7c8
+and c52 c52000 6de
+and 2cc 2cc000 64a
+and e9e e9e000 94
+and 8b7 8b7000 75c
+and b14 b14000 22c
+and 3a3 3a3000 570
+lin 1 1
+lin 1000 800
+lin 2 4
+lin 2000 a6
+lin 4 10
+lin 4000 298
+lin 8 40
+lin 8000 a60
+lin 10 100
+lin 10000 926
+lin 20 400
+lin 20000 43e
+lin 40 53
+lin 40000 ab
+lin 80 14c
+lin 80000 2ac
+lin 100 530
+lin 100000 ab0
+lin 200 493
+lin 200000 a66
+lin 400 21f
+lin 400000 93e
+lin 800 87c
+lin 800000 45e

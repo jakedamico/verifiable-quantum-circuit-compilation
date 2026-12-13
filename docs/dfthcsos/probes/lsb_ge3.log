@@ -1,0 +1,5 @@
+lsb dropped on the 49 word columns with child depth ge3 (depths: [0, 7, 19, 25, 17, 6, 1])
+public structure (9,127,45) brot 7: error_2 with the public weights 538.7016 mHa
+probe lsb : 9 groups, (vectors, squares) per group [(127, 45)], 1143 vectors, 405 squares, 51435 weights
+  start (before any refit): 538.704 mHa
+  weights refit, vectors fixed: error_2 267.291 mHa  (300 steps, 41.5 s)

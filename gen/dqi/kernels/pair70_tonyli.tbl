@@ -1,0 +1,77 @@
+# pair70: Tony Li's 70-term 'one word times two scalars' (D16), t1 ^= g*d1, t2 ^= g*d2,
+# plus a function of the scalars alone (garbage). Apache-2.0, credits/dqi/src-tonylica-generators.md.
+# from inputs_70.tsv sha256 38b97e8558552012c4578993eb8c1693c5378e07bbd181c18b8b73a5f475de03
+#  and outputs_70.tsv sha256 68f346d93eac77e40f338c9a48326c687f009a2848b6dd7eb0567ce6629531a9, read as data by docs/dqi/tools/kern_tables.py from-d16
+kernel pair70-tonyli
+regs d1:12 d2:12 g:12 t:24
+target times2K~
+and e65f8b619 8f7619992 174000
+and e65992619 8f7f8b992 174a53
+and e65619f8b 8f7992619 a53b27
+and e65992f8b 8f7f8b619 a53a53
+and e65619992 8f7992f8b b27
+and 31f02a35f 51b35f375 bba000
+and 31f37535f 51b02a375 bba541
+and 31f35f02a 51b37535f 541efb
+and 31f37502a 51b02a35f 541541
+and 31f35f375 51b37502a efb
+and a9df3402b 95e02bf1f 9aa000
+and a9df1f02b 95ef34f1f 9aada9
+and a9d02bf34 95ef1f02b da9403
+and a9df1ff34 95ef3402b da9da9
+and a9d02bf1f 95ef1ff34 403
+and c52577873 e9e873d04 eca000
+and c52d04873 e9e577d04 eca76d
+and c52873577 e9ed04873 76d9a7
+and c52d04577 e9e577873 76d76d
+and c52873d04 e9ed04577 9a7
+and 4e0684ff9 8fbff997d 377000
+and 4e097dff9 8fb68497d 377602
+and 4e0ff9684 8fb97dff9 602575
+and 4e097d684 8fb684ff9 602602
+and 4e0ff997d 8fb97d684 575
+and 1573bc0ff aac0ff343 dc000
+and 1573430ff aac3bc343 dc5e1
+and 1570ff3bc aac3430ff 5e153d
+and 1573433bc aac3bc0ff 5e15e1
+and 1570ff343 aac3433bc 53d
+and 7a2af4d6c 445d6c798 964000
+and 7a2798d6c 445af4798 964cb6
+and 7a2d6caf4 445798d6c cb65d2
+and 7a2798af4 445af4d6c cb6cb6
+and 7a2d6c798 445798af4 5d2
+and 2b0ed0767 d0e7679b7 9b8000
+and 2b09b7767 d0eed09b7 9b8957
+and 2b0767ed0 d0e9b7767 9570ef
+and 2b09b7ed0 d0eed0767 957957
+and 2b07679b7 d0e9b7ed0 ef
+and 4a0b5b4d6 dca4d6f8d 6b6000
+and 4a0f8d4d6 dcab5bf8d 6b6bdf
+and 4a04d6b5b dcaf8d4d6 bdfd69
+and 4a0f8db5b dcab5b4d6 bdfbdf
+and 4a04d6f8d dcaf8db5b d69
+and c79f3222 e56222bd1 c07000
+and c7bd1222 e569f3bd1 c07a23
+and c72229f3 e56bd1222 a23624
+and c7bd19f3 e569f3222 a23a23
+and c7222bd1 e56bd19f3 624
+and 35bdaf08a 9ad08ad25 1fc000
+and 35bd2508a 9addafd25 1fcb4d
+and 35b08adaf 9add2508a b4dab1
+and 35bd25daf 9addaf08a b4db4d
+and 35b08ad25 9add25daf ab1
+and 6b0329592 e1e5926bb 2b000
+and 6b06bb592 e1e3296bb 2ba11
+and 6b0592329 e1e6bb592 a11a3a
+and 6b06bb329 e1e329592 a11a11
+and 6b05926bb e1e6bb329 a3a
+and 7911d94d 49a94d850 a55000
+and 7985094d 49a11d850 a55ab5
+and 7994d11d 49a85094d ab50e0
+and 7985011d 49a11d94d ab5ab5
+and 7994d850 49a85011d e0
+and c4dcdfeeb 6c9eeb234 a7e000
+and c4d234eeb 6c9cdf234 a7e0a4
+and c4deebcdf 6c9234eeb a4ada
+and c4d234cdf 6c9cdfeeb a40a4
+and c4deeb234 6c9234cdf ada

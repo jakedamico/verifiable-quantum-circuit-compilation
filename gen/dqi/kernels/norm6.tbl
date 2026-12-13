@@ -1,0 +1,32 @@
+# norm6: N in K (standard basis) -> N^65 in GF(64): the product n0 n1 of N's halves over GF(64), plus linear
+# made by docs/dqi/tools/gfkit.py tables; checked there on every input, proved by gen_dqi_kern
+kernel norm6
+regs N:12 M:6
+target norm6
+and 476 d08 16
+and 1f7 ff2 e
+and 581 2fa 18
+and 64 754 3
+and 86a fe2 2a
+and 80e 8b6 29
+and cdc 1d2 f
+and 66a 4da 21
+and ab6 508 2e
+and 6ce b6 2c
+and d4f 974 1c
+and b81 9c2 30
+and 32b 518 2b
+and 153 b9e 10
+and 278 e86 3b
+lin 1 1
+lin 2 12
+lin 4 1e
+lin 8 2
+lin 10 1
+lin 20 4
+lin 40 34
+lin 80 26
+lin 100 3e
+lin 200 14
+lin 400 8
+lin 800 30

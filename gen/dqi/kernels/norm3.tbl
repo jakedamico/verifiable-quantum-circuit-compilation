@@ -1,0 +1,17 @@
+# norm3: z in GF(64) -> z^9 in GF(8) (coordinates in 1, b, b^2, b = g^585)
+# made by docs/dqi/tools/gfkit.py tables; checked there on every input, proved by gen_dqi_kern
+kernel norm3
+regs z:6 n:3
+target norm3
+and 15 24 5
+and 13 3e 6
+and 30 2e 4
+and 25 a 1
+and 23 10 3
+and 36 34 2
+lin 1 1
+lin 2 4
+lin 4 3
+lin 8 3
+lin 10 2
+lin 20 1

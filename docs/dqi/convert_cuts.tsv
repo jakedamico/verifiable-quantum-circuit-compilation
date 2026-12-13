@@ -1,0 +1,9 @@
+# family C split (dqi3 / dqi4), instruction ranges [from, to) of the base 3fb3bafb43fe; agreed in the inbox (dqi4 16:34 local)
+lane	direction	from	to	what
+dqi4	forward	92999384	93718687	convert start: 14 fused 67-blocks and 5 others (top reduction, E mod O)
+dqi3	forward	93718687	97521856	Euclid recursion: descent, middle, six ascent levels
+dqi4	forward	97521856	98470000	the last ascent level, the Toeplitz-type map (seven GF(8)-thickened rounds), the top
+dqi4	return	104700000	105128909	the root-1330 position, reverse of the top, of the Toeplitz-type map and of the last ascent level
+dqi3	return	105128909	112857938	reverse of the recursion
+dqi4	return	112857938	113272474	reverse of convert's start (seven 100+34 and a 142)
+# shared element: X of the top level is inverted at 93,718,687 (dqi3) and again at 97,521,856 (dqi4); ask before touching either

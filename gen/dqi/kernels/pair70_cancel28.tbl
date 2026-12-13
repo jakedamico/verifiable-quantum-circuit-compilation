@@ -1,0 +1,60 @@
+# pair70_cancel28: the garbage of gen/dqi/kernels/pair70_tonyli.tbl, made once per scalar pair (d1, d2): pair70 for
+# every word g, then this once with its outputs fanned out to every word's targets, gives
+# t1 ^= g*d1, t2 ^= g*d2 exactly. Each of pair70's 14 groups (one GF(4) product of the
+# construction) leaves a bilinear form of rank 2: 2 products l(d1) m(d2) a group; linear garbage as lin.
+# Made by docs/dqi/tools/kern_tables.py cancel70. Check: kern_tables.py join <pair70> <this> times2K
+kernel pair70-cancel28
+regs d1:12 d2:12 g:12 t:24
+target none
+and 619 992000 b27174
+and 992 619000 b27174
+and 35f 2a000 efbbba
+and 2a 35f000 efbbba
+and 2b f34000 4039aa
+and f34 2b000 4039aa
+and 577 d04000 9a7eca
+and d04 577000 9a7eca
+and 97d 684000 575377
+and 684 97d000 575377
+and ff 3bc000 53d0dc
+and 3bc ff000 53d0dc
+and af4 798000 5d2964
+and 798 af4000 5d2964
+and 767 ed0000 ef9b8
+and ed0 767000 ef9b8
+and b5b 4d6000 d696b6
+and 4d6 b5b000 d696b6
+and 9f3 222000 624c07
+and 222 9f3000 624c07
+and d25 8a000 ab11fc
+and 8a d25000 ab11fc
+and 329 592000 a3a02b
+and 592 329000 a3a02b
+and 11d 850000 e0a55
+and 850 11d000 e0a55
+and cdf 234000 adaa7e
+and 234 cdf000 adaa7e
+lin 1 60f
+lin 2 46a
+lin 4 c9e
+lin 8 b8b
+lin 10 681
+lin 20 35e
+lin 40 8ed
+lin 80 1d9
+lin 100 e9e
+lin 200 7c2
+lin 400 ba8
+lin 800 6f7
+lin 1000 60f000
+lin 2000 46a000
+lin 4000 c9e000
+lin 8000 b8b000
+lin 10000 681000
+lin 20000 35e000
+lin 40000 8ed000
+lin 80000 1d9000
+lin 100000 e9e000
+lin 200000 7c2000
+lin 400000 ba8000
+lin 800000 6f7000

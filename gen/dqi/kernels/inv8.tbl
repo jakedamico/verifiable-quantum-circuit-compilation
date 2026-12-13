@@ -1,0 +1,11 @@
+# inv8: z in GF(8) -> 1/z = z^6 (0 -> 0): its three quadratic monomials
+# made by docs/dqi/tools/gfkit.py tables; checked there on every input, proved by gen_dqi_kern
+kernel inv8
+regs n:3 p:3
+target inv8
+and 1 2 2
+and 1 4 4
+and 2 4 1
+lin 1 1
+lin 2 5
+lin 4 7

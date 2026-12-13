@@ -1,0 +1,4 @@
+[["NORM", 0], ["ROOT", 860], ["CENTRE", 1570], ["DIV1", 1810], ["DIV2", 3930], ["HO", 5920], ["MAIN", 6650],
+ ["END: sign, router in", 9020], ["END: 33 rotations", 10560], ["END: router out, undo", 11630],
+ ["MAIN undo", 12120], ["HO undo", 23290], ["DIV2 undo", 26000], ["DIV1 undo", 29500], ["CENTRE undo", 33720],
+ ["ROOT undo", 33960], ["NORM undo", 34712]]

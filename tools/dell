@@ -1,0 +1,116 @@
+#!/bin/bash
+# tools/dell: run a job on the Dell, the second machine for heavy runs (PLAN.md,
+# the vqcc-phase2 skill, "The Dell"). One job at a time, from every worktree.
+#
+#   tools/dell status
+#   tools/dell sync [--build]                          the caller's commit, checked out on the Dell
+#   tools/dell run [--build] [--put SRC[:DEST]]... [--get SRC[:DEST]]... [--timeout SEC] -- <command> [args...]
+#
+# `run` pushes the commit the caller's checkout is on to the Dell, checks it out in
+# ~/code/vqcc-remote there (data/, vendor/ and .venv linked from the Dell's ~/code/vqcc, as
+# worktree.sh does here), copies each --put file or directory there, runs the command in
+# that directory, copies each --get back, and exits with the command's exit code. Its output
+# comes back as it is printed. DEST paths are relative to the checkout; a --put SRC inside
+# this repository keeps its path relative to the repository (so runs/submit/X/dqi.kmb stays
+# runs/submit/X/dqi.kmb on the Dell), and one outside goes to runs/remote/<name>. --build
+# brings the Dell's build up to date first (VQCC_MARCH=native: the Dell has AVX2, no AVX-512).
+#
+# The Dell: 14 cores (6 P + 8 E), WSL with 14 GB and 24 GB swap (Dec 3), Kaggle's kickmix.so
+# and the official verifiers in data/, not data/public/. Our verifier there runs at about 0.4 of
+# this PC; an official verifier at full speed (one Python core). Anything sent is untouched
+# by anyone else: the Dell is Jake's, on the tailnet (CLAUDE.md: nothing leaves his machines).
+set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+HERE=$(cd "$(dirname "$0")" && pwd)
+MAIN=$(dirname "$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir)")
+TOP=$(git rev-parse --show-toplevel 2>/dev/null || echo "$MAIN")
+HOST=${VQ_DELL_HOST:-dell}
+DISTRO=Ubuntu-26.04
+RROOT=/home/jake/code/vqcc          # the Dell's clone
+RDIR=/home/jake/code/vqcc-remote    # where jobs run
+SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=30 "$HOST")
+RSYNC=(rsync -a --mkpath -e "ssh -o BatchMode=yes -o ConnectTimeout=15" --rsync-path="wsl -d $DISTRO -- rsync")
+
+# A bash script run on the Dell, from stdin; its output and exit code come back.
+remote() { "${SSH[@]}" "wsl -d $DISTRO -- bash -s" | tr -d '\r'; return "${PIPESTATUS[0]}"; }
+
+relpath() {   # where a local path goes on the Dell
+  local abs; abs=$(realpath -m "$1")
+  for root in "$TOP" "$MAIN"; do
+    case "$abs" in "$root"/*) echo "${abs#"$root"/}"; return ;; esac
+  done
+  echo "runs/remote/$(basename "$abs")"
+}
+
+sync_commit() {   # $1: commit, $2: 1 to build
+  local commit=$1 build=$2
+  git -C "$TOP" push -q -f dell "$commit:refs/heads/remote" >&2
+  remote <<EOF
+set -euo pipefail
+if [ ! -e $RDIR/.git ]; then git -C $RROOT worktree add -q --detach $RDIR $commit; fi
+git -C $RDIR checkout -q -f --detach $commit
+for d in data vendor .venv; do [ -e $RDIR/\$d ] || ln -s $RROOT/\$d $RDIR/\$d; done
+mkdir -p $RDIR/runs
+if [ $build = 1 ]; then
+  cd $RDIR && VQCC_MARCH=native scripts/build.sh clang > runs/remote-build.log 2>&1 || { tail -n 20 runs/remote-build.log >&2; exit 1; }
+fi
+EOF
+}
+
+cmd=${1:-}
+[ -n "$cmd" ] || { sed -n '2,24p' "$0"; exit 2; }
+shift
+case "$cmd" in
+  status)
+    remote <<EOF
+echo "dell: \$(nproc) CPUs, \$(free -g | awk '/Mem:/ {print \$2 " GB, " \$7 " GB available"}'), load \$(cut -d' ' -f1-3 /proc/loadavg)"
+[ -e $RDIR/.git ] && echo "remote checkout: \$(git -C $RDIR log --oneline -1 | cut -c1-90)" || echo "remote checkout: none yet"
+pgrep -fa 'verify_submission|vqk|gen_' | grep -v pgrep | cut -c1-120 || true
+EOF
+    exec 9>"$MAIN/.git/vqcc-dell.lock"
+    flock -n 9 && echo "this PC: no job on the Dell" || echo "this PC: a job is running on the Dell"
+    ;;
+  sync)
+    build=0; [ "${1:-}" = --build ] && build=1
+    exec 9>"$MAIN/.git/vqcc-dell.lock"; flock 9
+    sync_commit "$(git -C "$TOP" rev-parse HEAD)" "$build"
+    echo "dell: at $(git -C "$TOP" rev-parse --short HEAD)"
+    ;;
+  run)
+    build=0; tmo=0; puts=(); gets=()
+    while [ $# -gt 0 ] && [ "$1" != -- ]; do
+      case "$1" in
+        --build) build=1; shift ;;
+        --put) puts+=("$2"); shift 2 ;;
+        --get) gets+=("$2"); shift 2 ;;
+        --timeout) tmo=$2; shift 2 ;;
+        *) echo "dell: unknown option $1" >&2; exit 2 ;;
+      esac
+    done
+    [ "${1:-}" = -- ] && shift
+    [ $# -gt 0 ] || { echo "dell: no command (tools/dell run [...] -- <command>)" >&2; exit 2; }
+    exec 9>"$MAIN/.git/vqcc-dell.lock"
+    flock -n 9 || { echo "dell: waiting for the job already on the Dell" >&2; flock 9; }
+    sync_commit "$(git -C "$TOP" rev-parse HEAD)" "$build"
+    for p in "${puts[@]}"; do
+      src=${p%%:*}; dest=${p#*:}; [ "$dest" = "$p" ] && dest=$(relpath "$src")
+      if [ -d "$src" ]; then "${RSYNC[@]}" "${src%/}/" "$HOST:$RDIR/${dest%/}/"; else "${RSYNC[@]}" "$src" "$HOST:$RDIR/$dest"; fi
+    done
+    line=$(printf '%q ' "$@")
+    set +e
+    remote <<EOF
+cd $RDIR
+export PATH="\$HOME/.local/bin:\$PATH" VQ_ROLE=${VQ_ROLE:-} VQ_ON_DELL=1
+if [ $tmo -gt 0 ]; then timeout $tmo $line < /dev/null; else $line < /dev/null; fi
+EOF
+    code=$?
+    set -e
+    for g in "${gets[@]}"; do
+      src=${g%%:*}; dest=${g#*:}; [ "$dest" = "$g" ] && dest=$src
+      mkdir -p "$(dirname "$TOP/$dest")"
+      "${RSYNC[@]}" "$HOST:$RDIR/$src" "$TOP/$dest" || echo "dell: could not fetch $src" >&2
+    done
+    exit $code
+    ;;
+  *) echo "dell: unknown command $cmd (status, sync, run)" >&2; exit 2 ;;
+esac

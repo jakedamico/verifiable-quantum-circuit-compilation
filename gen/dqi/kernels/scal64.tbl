@@ -1,0 +1,35 @@
+# scal64: (N in K, t in GF(64)) -> N^64 t in K: two GF(64) products sharing t
+# made by docs/dqi/tools/gfkit.py tables; checked there on every input, proved by gen_dqi_kern
+kernel scal64
+regs N:12 t:6 u:12
+target scal64
+and 97e e000 3ef
+and e05 3000 83
+and 77b d000 36c
+and d08 e000 a3e
+and ff2 3000 b09
+and 2fa d000 137
+and 730 2a000 18d
+and 788 32000 784
+and b8 18000 609
+and 754 2a000 cf8
+and fe2 32000 b13
+and 8b6 18000 7eb
+and d0e 2e000 82
+and 2b0 1e000 32a
+and fbe 30000 3a8
+and 1d2 2e000 b3f
+and 4da 1e000 c03
+and 508 30000 73c
+and 678 26000 224
+and 43b 7000 740
+and 243 21000 564
+and b6 26000 bf2
+and 974 7000 d18
+and 9c2 21000 6ea
+and 633 1000 785
+and acd 3b000 64f
+and cfe 3a000 1ca
+and 518 1000 b25
+and b9e 3b000 adf
+and e86 3a000 1fa

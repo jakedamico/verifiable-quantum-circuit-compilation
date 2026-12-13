@@ -1,0 +1,7 @@
+#!/bin/bash
+# The evaluator (tools/ev.py): climbs the verification ladder for one circuit, records the
+# run in the ledger and prints one JSON document. `./ev run --help` has the details.
+ROOT=$(cd "$(dirname "$0")" && pwd)
+PY=$ROOT/.venv/bin/python
+[ -x "$PY" ] || PY=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | xargs -r dirname)/.venv/bin/python
+exec "$PY" "$ROOT/tools/ev.py" "$@"

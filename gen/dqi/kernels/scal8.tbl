@@ -1,0 +1,17 @@
+# scal8: (z in GF(64), p in GF(8)) -> z^8 p in GF(64): two GF(8) products sharing p
+# made by docs/dqi/tools/gfkit.py tables; checked there on every input, proved by gen_dqi_kern
+kernel scal8
+regs z:6 p:3 t:6
+target scal8
+and 31 140 a
+and 24 140 3e
+and 2d 40 24
+and 3e 40 31
+and 1e 80 b
+and 2e 80 7
+and 2f 1c0 1
+and a 1c0 39
+and 33 c0 2e
+and 10 c0 f
+and 2 180 2f
+and 34 180 36

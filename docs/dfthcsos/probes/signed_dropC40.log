@@ -1,0 +1,6 @@
+public structure (9,127,45) brot 7: error_2 with the public weights 19.9990 mHa
+probe dropC 40: 9 groups, (vectors, squares) per group [(127, 40)], 1143 vectors, 360 squares, 45720 weights
+  start (before any refit): 13892.699 mHa
+  weights refit, vectors fixed: error_2 29.417 mHa  (300 steps, 44.6 s)
+  signed weights, start: sum over squares of a - |s| = 401.671; Lambda excess at c = 1.44: 189.19 Ha = 33.68% of cost; squares with mixed signs: 351 of 360
+  signed weights, refit: sum over squares of a - |s| = 403.907; Lambda excess at c = 1.44: 190.17 Ha = 33.85% of cost; squares with mixed signs: 351 of 360

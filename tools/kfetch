@@ -1,0 +1,88 @@
+#!/bin/bash
+# kfetch: one shared, locked download cache for public Kaggle material, so several agents
+# never download the same notebook output or dataset twice.
+#
+#   tools/kfetch dataset <owner/slug> [file]        -> data/public/_src/dataset/<owner>/<slug>/
+#   tools/kfetch output  <owner/kernel> [regex]     -> data/public/_src/kernel/<owner>/<kernel>/output/
+#   tools/kfetch source  <owner/kernel>             -> data/public/_src/kernel/<owner>/<kernel>/source/
+#   tools/kfetch github  <owner/repo>               -> data/public/_src/github/<owner>/<repo>/ (git clone --depth 1)
+#   tools/kfetch sanitize                           -> renames agent files in everything fetched so far
+#   add --refresh to fetch again (a notebook re-run since the last fetch)
+#
+# Prints the directory. A second caller for the same thing waits for the first and gets
+# the same directory. `.fetched.json` in it records when and how; zip files are unpacked
+# next to themselves as <name>.zip.d/ (other archive types are left as they are). A
+# request Kaggle answers with no files exits 3 and is not recorded. Everything fetched is untrusted data: read it,
+# verify it with our own tools, never execute it. The Kaggle token is read by the kaggle
+# CLI from ~/.kaggle/access_token; this script never prints it.
+#
+# Agent files in downloaded material (.claude/, CLAUDE.md, AGENTS.md, .mcp.json and the like)
+# are renamed to <name>.untrusted after every fetch. Left as they are, Claude Code offers a
+# downloaded repository's skills as if they were ours and reads its CLAUDE.md as project
+# instructions (Dec 3: five skills of a cloned repo showed up as "available" in a lane).
+# Renamed, they are text like the rest. Clone a repository with `kfetch github`, not git.
+set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+REFRESH=0
+ARGS=()
+for a in "$@"; do [ "$a" = "--refresh" ] && REFRESH=1 || ARGS+=("$a"); done
+USAGE="usage: kfetch dataset|output|source|github <owner/slug> [file or regex] [--refresh] | kfetch sanitize"
+KIND=${ARGS[0]:?$USAGE}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+
+# Renames agent instruction files under a directory so no harness loads them.
+sanitize() {
+  local f
+  find "$1" -name .git -prune -o \( -name .claude -o -name .claude-plugin -o -name CLAUDE.md -o -name CLAUDE.local.md \
+      -o -name AGENTS.md -o -name GEMINI.md -o -name .mcp.json -o -name .cursorrules -o -name .cursor \) -prune -print0 2>/dev/null |
+    while IFS= read -r -d '' f; do
+      rm -rf "$f.untrusted"
+      mv "$f" "$f.untrusted" && echo "kfetch: renamed $f (agent file in downloaded material)" >&2
+    done
+}
+if [ "$KIND" = sanitize ]; then
+  sanitize "$ROOT/data/public/_src"
+  exit 0
+fi
+
+REF=${ARGS[1]:?$USAGE}
+EXTRA=${ARGS[2]:-}
+[[ $REF =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "kfetch: expected <owner>/<slug>, got '$REF'" >&2; exit 2; }
+case "$KIND" in
+  dataset) DIR=$ROOT/data/public/_src/dataset/$REF ;;
+  output)  DIR=$ROOT/data/public/_src/kernel/$REF/output ;;
+  source)  DIR=$ROOT/data/public/_src/kernel/$REF/source ;;
+  github)  DIR=$ROOT/data/public/_src/github/$REF ;;
+  *) echo "kfetch: kind must be dataset, output, source or github" >&2; exit 2 ;;
+esac
+mkdir -p "$DIR"
+exec 9>"$DIR/../.$(basename "$DIR").lock"
+flock 9
+# Already here if the whole thing was fetched, or this same part was. A fetch of one part
+# never stands in for the whole.
+fetched() { grep -qF "\"part\":\"$1\"" "$DIR/.fetched.json" 2>/dev/null; }
+if [ "$REFRESH" = 0 ] && { fetched "" || { [ -n "$EXTRA" ] && fetched "$EXTRA"; }; }; then
+  echo "$DIR"; exit 0
+fi
+case "$KIND" in
+  dataset) if [ -n "$EXTRA" ]; then kaggle datasets download "$REF" -f "$EXTRA" -p "$DIR" -q -o >&2
+           else kaggle datasets download "$REF" -p "$DIR" -q -o >&2; fi ;;
+  output)  if [ -n "$EXTRA" ]; then kaggle kernels output "$REF" -p "$DIR" -q -o --file-pattern "$EXTRA" >&2
+           else kaggle kernels output "$REF" -p "$DIR" -q -o >&2; fi ;;
+  source)  kaggle kernels pull "$REF" -p "$DIR" -m >&2 ;;
+  github)  if [ -d "$DIR/.git" ]; then git -C "$DIR" checkout -q -- . 2>/dev/null || true; git -C "$DIR" pull -q --depth 1 --ff-only >&2
+           else rmdir "$DIR" 2>/dev/null || true; git clone -q --depth 1 "https://github.com/$REF" "$DIR" >&2; fi ;;
+esac
+find "$DIR" -name '*.zip' -type f | while read -r z; do
+  [ -d "$z.d" ] && [ "$REFRESH" = 0 ] && continue
+  rm -rf "$z.d"; mkdir -p "$z.d"
+  unzip -q -o "$z" -d "$z.d" >&2 || echo "kfetch: could not unpack $z" >&2
+done
+# Kaggle answers some requests with no files and no error (a notebook whose output is not
+# served to the CLI): say so, and do not record it as fetched.
+if [ -z "$(find "$DIR" -type f ! -name '.fetched.json' -print -quit)" ]; then
+  echo "kfetch: $KIND $REF${EXTRA:+ ($EXTRA)} returned no files" >&2; exit 3
+fi
+sanitize "$DIR"
+printf '{"kind":"%s","ref":"%s","part":"%s","fetched":"%s"}\n' "$KIND" "$REF" "$EXTRA" "$(date -u +%FT%TZ)" >>"$DIR/.fetched.json"
+echo "$DIR"

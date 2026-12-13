@@ -1,0 +1,5 @@
+public structure (9,127,45) brot 7: error_2 with the public weights 1000.6824 mHa
+probe base : 9 groups, (vectors, squares) per group [(127, 45)], 1143 vectors, 405 squares, 51435 weights
+  start (before any refit): 1000.682 mHa
+  weights refit, vectors fixed: error_2 765.494 mHa  (400 steps, 128.5 s)
+  joint, vectors continuous: 3230 evaluations in 900 s; error_2 mHa along the way: 765.49 58.53 36.82 29.17 25.10 22.66 21.02 19.84 18.99 18.33 17.83 17.41 17.07 -> best 17.072

@@ -1,0 +1,47 @@
+# k42-gf4: K = GF(4)[t]/(deg 6): 4 points, infinity and 3 quadratic places; 14 products of GF(4), 3 each
+# made by docs/dqi/tools/kern_tables.py; rows: form of all inputs, form of all inputs, output bits (hex)
+kernel k42-gf4
+regs x:12 y:12 z:12
+target mulK
+and 1 1000 79d
+and c40 c40000 1f
+and c41 c41000 782
+and 43f 43f000 acd
+and bc0 bc0000 516
+and fff fff000 fdb
+and eed eed000 b2a
+and f76 f76000 93d
+and 19b 19b000 217
+and 35b 35b000 7b
+and af6 af6000 f89
+and 9ad 9ad000 ff2
+and 620 620000 f3a
+and 800 800000 3e
+and e20 e20000 f04
+and 811 811000 288
+and 82c 82c000 f0e
+and 3d 3d000 d86
+and 1e 1e000 510
+and 408 408000 e4f
+and 416 416000 b5f
+and 80f 80f000 9d7
+and c24 c24000 a1e
+and 42b 42b000 3c9
+and 37d 37d000 cb0
+and 32c 32c000 8f0
+and 51 51000 440
+and 996 996000 90d
+and 608 608000 eb7
+and f9e f9e000 7ba
+and aeb aeb000 207
+and 524 524000 f4a
+and fcf fcf000 d4d
+and 4e5 4e5000 4f2
+and 9d8 9d8000 33a
+and d3d d3d000 7c8
+and c52 c52000 6de
+and 2cc 2cc000 64a
+and e9e e9e000 94
+and 8b7 8b7000 75c
+and b14 b14000 22c
+and 3a3 3a3000 570

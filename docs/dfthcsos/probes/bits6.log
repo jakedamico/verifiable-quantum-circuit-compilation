@@ -1,0 +1,5 @@
+public structure (9,127,45) brot 7 -> words rounded to 6 bits: error_2 with the public weights 1028.5649 mHa
+probe bits 6: 9 groups, (vectors, squares) per group [(127, 45)], 1143 vectors, 405 squares, 51435 weights
+  start (before any refit): 1028.565 mHa
+  weights refit, vectors fixed: error_2 520.929 mHa  (400 steps, 68.3 s)
+  joint, vectors continuous: 157 evaluations in 47 s; error_2 mHa along the way: 520.93 242.51 189.38 158.71 137.07 121.42 109.49 100.17 92.13 85.58 80.48 75.72 71.85 -> best 71.849

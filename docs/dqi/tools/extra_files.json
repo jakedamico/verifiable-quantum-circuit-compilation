@@ -1,0 +1,20 @@
+{
+ "c8d6272154ac": {
+  "sha12": "c8d6272154ac",
+  "author": "codrin18",
+  "source_notebook_url": "https://www.kaggle.com/datasets/codrin18/vqcc-private-circuits",
+  "source_notebook_version": "files dated 2026-12-01 17:12 UTC",
+  "release_date": "2026-12-01 17:12",
+  "public_since": "2026-12-01 17:12",
+  "first_seen": "2026-12-03",
+  "output_path": "dqi.kmb",
+  "licence": "CC0-1.0",
+  "licence_evidence": "https://www.kaggle.com/datasets/codrin18/vqcc-private-circuits: dataset licence field `CC0-1.0` (Kaggle API `datasets metadata`, read by us 2026-12-03)",
+  "also_found_in": "",
+  "local_task_score": "427300000000",
+  "dqi_zero_failure_cost": "",
+  "dqi_expected_cost": "",
+  "core_author": "",
+  "claim_note": "the dataset description gives 4.273e11 for \"dqi C16 c8d62721\""
+ }
+}

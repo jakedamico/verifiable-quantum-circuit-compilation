@@ -1,0 +1,430 @@
+#!/usr/bin/python3 -I
+"""submit: pack a submission, hold it to the promote gate, upload it, record its board score.
+
+    tools/submit pack --sample                  the organizers' sample submission (the pipeline test, scores 1.0)
+    tools/submit pack --best                    our best circuit per task in the ledger; the baseline where we have none
+    tools/submit pack --invsqrt F --dqi F --dfthcsos DIR
+                                                named candidates; a task left out is taken as --best takes it
+    tools/submit gate <id> [--salts 3] [--dqi-salts 8] [--reuse]
+                                                rung 3 on the packed bytes, the modeled score, GO or NO-GO
+    tools/submit upload <id> [-m "note"] [--spare]
+                                                upload a GO to Kaggle and record it
+    tools/submit status                         ask Kaggle for the scores; print our submissions
+
+pack writes runs/submit/<id>/submission.zip in the main checkout with manifest.json beside it.
+The zip is deterministic: entries sorted by name, timestamps fixed at 1980-01-01, one
+compression level, so the same files always give the same SHA-256. Layout, as the
+competition asks: invsqrt.kmb, dqi.kmb, dfthcsos/angle_k_<k>.kmb, dfthcsos/submission.npz.
+A file under data/public/ is refused: a public circuit goes in only as the output of a
+generator of ours (CLAUDE.md), from a lane's runs/ or build/.
+
+gate unpacks the zip, checks every member's SHA-256 against the manifest, and runs
+`./ev run <task> <unpacked> --rung 3` on each task: the official verifier on Kaggle's own
+kickmix.so, 3 salts (8 for dqi, whose candidates are judged by their failure rate). The
+modeled score is the geometric mean of reference cost over cost, each task at its worst
+salt. GO needs every task passing and a modeled score above our best board score so far.
+With --reuse, an invsqrt or dqi member whose exact bytes (circuit SHA-256) already passed
+rung 3 in the ledger on at least as many salts is not run again: its worst recorded cost
+is used, and the manifest names the ledger run. A file the lanes emit byte for byte from a
+public base has usually been through rung 3 already, and a 16 GB official DQI run holds
+most of the queue's memory for half an hour.
+
+upload refuses anything but a GO whose zip is unchanged, and keeps the day's budget: 5
+uploads a UTC day on Kaggle, of which the fifth is a spare for a fix (--spare takes it).
+Our submissions are recorded in submissions.jsonl in the main checkout, next to the
+ledger. The Kaggle token is read by the kaggle CLI from ~/.kaggle/access_token; this tool
+never reads or prints it.
+
+Jake picks the two final submissions. This tool never selects one.
+"""
+import argparse
+import csv
+import datetime
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+COMPETITION = 'google-verifiable-quantum-circuit-compilation'
+TASKS = ('invsqrt', 'dqi', 'dfthcsos')
+DAY_LIMIT = 5
+ZIP_TIME = (1980, 1, 1, 0, 0, 0)
+ZIP_LEVEL = 6
+
+
+def main_checkout():
+    try:
+        common = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                                capture_output=True, text=True, check=True).stdout.strip()
+        return os.path.dirname(common)
+    except (OSError, subprocess.SubprocessError):
+        return ROOT
+
+
+MAIN = main_checkout()
+LEDGER = os.environ.get('VQ_LEDGER') or os.path.join(MAIN, 'experiments.jsonl')
+SUBMISSIONS = os.environ.get('VQ_SUBMISSIONS') or os.path.join(MAIN, 'submissions.jsonl')
+SAMPLE = os.path.join(MAIN, 'data', 'sample_submission')
+PUBLIC = os.path.realpath(os.path.join(MAIN, 'data', 'public'))
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 22), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def read_jsonl(path):
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding='utf-8') as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def ledger_runs():
+    """The ledger's runs, each one's lines merged, as `ev` reads them."""
+    runs = {}
+    for rec in read_jsonl(LEDGER):
+        runs.setdefault(rec['id'], {'id': rec['id']}).update({k: v for k, v in rec.items() if k != 'event'})
+    return list(runs.values())
+
+
+def submissions():
+    """Our submissions, each one's lines merged."""
+    subs = {}
+    for rec in read_jsonl(SUBMISSIONS):
+        subs.setdefault(rec['id'], {'id': rec['id']}).update({k: v for k, v in rec.items() if k != 'event'})
+    return list(subs.values())
+
+
+def record(rec):
+    with open(SUBMISSIONS, 'a', encoding='utf-8') as f:
+        f.write(json.dumps(rec, separators=(',', ':')) + '\n')
+
+
+def best_board_score():
+    scores = [s['public_score'] for s in submissions() if isinstance(s.get('public_score'), (int, float))]
+    return max(scores) if scores else None
+
+
+def dfthcsos_members(directory):
+    """(name in the zip, path) for a dfthcsos candidate: the loaders 0..n-1 and the factorization."""
+    npz = os.path.join(directory, 'submission.npz')
+    if not os.path.isfile(npz):
+        raise SystemExit(f'submit: no submission.npz in {directory}')
+    ks = sorted(int(m.group(1)) for m in (re.fullmatch(r'angle_k_(\d+)\.kmb', n) for n in os.listdir(directory)) if m)
+    if not ks or ks != list(range(len(ks))):
+        raise SystemExit(f'submit: {directory} needs angle_k_0.kmb to angle_k_<n-1>.kmb with no gap; it has {ks}')
+    return ([(f'dfthcsos/angle_k_{k}.kmb', os.path.join(directory, f'angle_k_{k}.kmb')) for k in ks]
+            + [('dfthcsos/submission.npz', npz)])
+
+
+def best_candidate(task):
+    """Our cheapest passing run of this task whose files are still there unchanged, or None."""
+    runs = [r for r in ledger_runs() if r.get('task') == task and r.get('status') == 'PASS'
+            and r.get('origin') != 'public' and r.get('rung', -1) >= 2 and r.get('cost')]
+    for r in sorted(runs, key=lambda r: (r['cost'], -r.get('rung', 0))):
+        path = r.get('path') or ''
+        if task == 'dfthcsos':
+            npz = os.path.join(path, 'submission.npz')
+            if os.path.isfile(npz) and sha256_file(npz) == r.get('npz_sha256'):
+                return r
+        elif os.path.isfile(path) and sha256_file(path) == r.get('sha256'):
+            return r
+    return None
+
+
+def cmd_pack(args):
+    chosen = {}
+    for task in TASKS:
+        given = getattr(args, task)
+        if args.sample:
+            path, why, run = os.path.join(SAMPLE, 'dfthcsos' if task == 'dfthcsos' else task + '.kmb'), 'the sample submission', None
+        elif given:
+            path, why, run = os.path.abspath(given), 'named on the command line', None
+        else:
+            run = best_candidate(task)
+            if run:
+                path, why = run['path'], f'our best in the ledger: {run["id"]}, cost {run["cost"]:,.2f}, rung {run.get("rung")}'
+            else:
+                path, why = os.path.join(SAMPLE, 'dfthcsos' if task == 'dfthcsos' else task + '.kmb'), 'the baseline: no passing run of ours'
+        real = os.path.realpath(path)
+        if real == PUBLIC or real.startswith(PUBLIC + os.sep):
+            raise SystemExit(f'submit: {path} is a public file. A public circuit goes in only as the output of a '
+                             'generator of ours (CLAUDE.md): pack the lane\'s emitted copy.')
+        if not os.path.exists(real):
+            raise SystemExit(f'submit: no such candidate for {task}: {path}')
+        chosen[task] = {'source': real, 'why': why, 'ledger_id': run['id'] if run else None,
+                        'ledger_cost': run['cost'] if run else None}
+
+    members = [('invsqrt.kmb', chosen['invsqrt']['source']), ('dqi.kmb', chosen['dqi']['source'])]
+    members += dfthcsos_members(chosen['dfthcsos']['source'])
+    for name, path in members[:2]:
+        if not path.endswith('.kmb') or not os.path.isfile(path):
+            raise SystemExit(f'submit: {name} must come from a .kmb file, got {path}')
+    members.sort()
+
+    sub_id = datetime.datetime.now().strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(2)
+    out = os.path.join(MAIN, 'runs', 'submit', sub_id)
+    os.makedirs(out)
+    zpath = os.path.join(out, 'submission.zip')
+    listed = []
+    with zipfile.ZipFile(zpath, 'w', zipfile.ZIP_DEFLATED, compresslevel=ZIP_LEVEL) as zf:
+        for name, path in members:
+            info = zipfile.ZipInfo(name, date_time=ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.external_attr = 0o644 << 16
+            size = os.path.getsize(path)
+            h = hashlib.sha256()
+            with open(path, 'rb') as src, zf.open(info, 'w', force_zip64=size >= 1 << 31) as dst:
+                for chunk in iter(lambda: src.read(1 << 22), b''):
+                    h.update(chunk)
+                    dst.write(chunk)
+            listed.append({'name': name, 'source': path, 'bytes': size, 'sha256': h.hexdigest()})
+    manifest = {'id': sub_id, 'packed': now(), 'state': 'packed', 'tasks': chosen, 'members': listed,
+                'zip': {'path': zpath, 'bytes': os.path.getsize(zpath), 'sha256': sha256_file(zpath)}}
+    with open(os.path.join(out, 'manifest.json'), 'w', encoding='utf-8') as f:
+        json.dump(manifest, f, indent=1)
+    print(f'packed {sub_id}: {zpath}')
+    print(f'  zip {manifest["zip"]["bytes"]:,} bytes, SHA-256 {manifest["zip"]["sha256"]}')
+    for task in TASKS:
+        print(f'  {task}: {chosen[task]["source"]} ({chosen[task]["why"]})')
+    for m in listed:
+        print(f'    {m["sha256"]}  {m["bytes"]:>13,}  {m["name"]}')
+    print(f'next: tools/submit gate {sub_id}')
+    return 0
+
+
+def load(sub_id):
+    path = os.path.join(MAIN, 'runs', 'submit', sub_id, 'manifest.json')
+    if not os.path.isfile(path):
+        raise SystemExit(f'submit: no packed submission {sub_id} (looked for {path})')
+    with open(path, encoding='utf-8') as f:
+        return json.load(f), path
+
+
+def save(manifest, path):
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(manifest, f, indent=1)
+    os.replace(tmp, path)
+
+
+def cmd_gate(args):
+    manifest, mpath = load(args.id)
+    out = os.path.dirname(mpath)
+    if sha256_file(manifest['zip']['path']) != manifest['zip']['sha256']:
+        raise SystemExit('submit: the zip changed since it was packed; pack again')
+    unpacked = os.path.join(out, 'unpacked')
+    shutil.rmtree(unpacked, ignore_errors=True)
+    with zipfile.ZipFile(manifest['zip']['path']) as zf:
+        names = sorted(zf.namelist())
+        if names != sorted(m['name'] for m in manifest['members']):
+            raise SystemExit('submit: the zip does not hold the members the manifest lists')
+        zf.extractall(unpacked)
+    for m in manifest['members']:
+        if sha256_file(os.path.join(unpacked, m['name'])) != m['sha256']:
+            raise SystemExit(f'submit: {m["name"]} in the zip does not have the packed SHA-256')
+
+    results, reasons = {}, []
+    for task in TASKS:
+        path = os.path.join(unpacked, 'dfthcsos' if task == 'dfthcsos' else task + '.kmb')
+        if args.reuse and task != 'dfthcsos':
+            prior = earlier_rung3(task, path, args.dqi_salts if task == 'dqi' else args.salts)
+            if prior:
+                results[task] = {k: prior.get(k) for k in ('id', 'status', 'rung', 'cost', 'ratio', 'official_scores',
+                                                           'failures_by_salt') if prior.get(k) is not None}
+                results[task]['reused'] = True
+                print(f'  {task}: PASS rung 3 reused from ledger {prior["id"]} (the same bytes, '
+                      f'{len(prior.get("salts") or [])} salts), cost {prior["cost"]}, x{prior["ratio"]}', flush=True)
+                continue
+        salts = ','.join(secrets.token_hex(4) for _ in range(args.dqi_salts if task == 'dqi' else args.salts))
+        predicted = manifest['tasks'][task].get('ledger_cost')
+        if not predicted:  # the candidate's last passing cost for these bytes, else the reference
+            same = [r for r in ledger_runs() if r.get('task') == task and r.get('status') == 'PASS' and r.get('cost')
+                    and (r.get('npz_sha256') if task == 'dfthcsos' else r.get('sha256'))
+                    == next(m['sha256'] for m in manifest['members']
+                            if m['name'] == ('dfthcsos/submission.npz' if task == 'dfthcsos' else task + '.kmb'))]
+            predicted = same[-1]['cost'] if same else {'invsqrt': 2076774.233715282, 'dqi': 24439463583672.93,
+                                                       'dfthcsos': 3355599588.3155365}[task]
+        ev_out = os.path.join(out, 'ev-' + task)
+        shutil.rmtree(ev_out, ignore_errors=True)
+        print(f'gate {args.id}: rung 3 on the packed {task}, salts {salts} ...', flush=True)
+        where = args.official_on if args.official_on != 'auto' else ('dell' if task == 'dqi' else 'here')
+        subprocess.run([os.path.join(ROOT, 'ev'), 'run', task, path, '--rung', '3', '--salts', salts, '--by', 'integrator',
+                        '--out', ev_out, '-p', repr(float(predicted)), '--official-on', where,
+                        '-H', f'Submission {args.id}: the packed {task} bytes pass the official verifier on every salt at '
+                              f'the cost its candidate measured ({manifest["tasks"][task]["why"]})'],
+                       stdout=subprocess.DEVNULL, cwd=ROOT)
+        try:
+            with open(os.path.join(ev_out, 'result.json'), encoding='utf-8') as f:
+                r = json.load(f)
+        except (OSError, ValueError):
+            r = {'status': 'ERROR', 'error': 'the evaluator left no result'}
+        results[task] = {k: r.get(k) for k in ('id', 'status', 'rung', 'cost', 'ratio', 'official_scores',
+                                               'failures_by_salt', 'error') if r.get(k) is not None}
+        ok = r.get('status') == 'PASS' and r.get('rung') == 3 and r.get('ratio')
+        print(f'  {task}: {r.get("status")} rung {r.get("rung")}, cost {r.get("cost")}, x{r.get("ratio")}', flush=True)
+        if not ok:
+            reasons.append(f'{task} did not pass rung 3 ({r.get("status")}, rung {r.get("rung")}, {r.get("error", "see ev-" + task)})')
+
+    modeled = None
+    if not reasons:
+        product = 1.0
+        for task in TASKS:
+            product *= results[task]['ratio']
+        modeled = product ** (1 / 3)
+        board = best_board_score()
+        if board is not None and not modeled > board:
+            reasons.append(f'the modeled score {modeled:.5f} is not above our best board score {board:.5f}')
+        if any(s.get('zip_sha256') == manifest['zip']['sha256'] and s.get('uploaded') for s in submissions()):
+            reasons.append('these exact bytes were uploaded before')
+    manifest.update(state='no-go' if reasons else 'go', gated=now(), rung3=results, modeled_score=modeled, reasons=reasons)
+    save(manifest, mpath)
+    shutil.rmtree(unpacked, ignore_errors=True)
+    if reasons:
+        print(f'NO-GO {args.id}: ' + '; '.join(reasons))
+        return 1
+    board = best_board_score()
+    print(f'GO {args.id}: modeled score {modeled:.5f}' + (f', above our best board score {board:.5f}' if board is not None
+                                                          else '; no board score of ours yet'))
+    print(f'next: tools/submit upload {args.id}')
+    return 0
+
+
+def earlier_rung3(task, path, min_salts):
+    """The ledger's rung-3 PASS of these exact bytes on at least min_salts salts (the worst
+    cost if there are several), or None."""
+    vqk = os.path.join(ROOT, 'build', 'clang-release', 'vqk')
+    try:
+        sha = json.loads(subprocess.run([vqk, 'sha', path], capture_output=True, text=True, check=True).stdout)['circuit_sha256']
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return None
+    same = [r for r in ledger_runs() if r.get('task') == task and r.get('rung') == 3 and r.get('status') == 'PASS'
+            and r.get('sha256') == sha and r.get('cost') and r.get('ratio') and len(r.get('salts') or []) >= min_salts]
+    return max(same, key=lambda r: r['cost']) if same else None
+
+
+def kaggle(*argv, timeout=3600):
+    env = dict(os.environ, PATH=os.path.expanduser('~/.local/bin') + ':' + os.environ.get('PATH', ''))
+    return subprocess.run(['kaggle', *argv], capture_output=True, text=True, timeout=timeout, env=env)
+
+
+def cmd_upload(args):
+    manifest, mpath = load(args.id)
+    if manifest.get('state') != 'go':
+        raise SystemExit(f'submit: {args.id} is "{manifest.get("state")}", not a GO; run the gate')
+    if sha256_file(manifest['zip']['path']) != manifest['zip']['sha256']:
+        raise SystemExit('submit: the zip changed since the gate; pack and gate again')
+    today = now()[:10]
+    used = sum(1 for s in submissions() if (s.get('uploaded') or '')[:10] == today)
+    if used >= DAY_LIMIT or (used >= DAY_LIMIT - 1 and not args.spare):
+        raise SystemExit(f'submit: {used} uploads today (UTC); the limit is {DAY_LIMIT} and the last one is a spare '
+                         'for a fix (--spare takes it)')
+    shas = {m['name']: m['sha256'][:8] for m in manifest['members']}
+    message = (f'{args.id} modeled {manifest["modeled_score"]:.5f} inv {shas["invsqrt.kmb"]} dqi {shas["dqi.kmb"]} '
+               f'chem {shas["dfthcsos/submission.npz"]}' + (f' {args.message}' if args.message else ''))
+    print(f'uploading {args.id}: {message}', flush=True)
+    got = kaggle('competitions', 'submit', COMPETITION, '-f', manifest['zip']['path'], '-m', message, '-q')
+    tail = (got.stdout + got.stderr).strip()[-400:]
+    if got.returncode != 0:
+        print(f'submit: the upload failed (exit {got.returncode}): {tail}', file=sys.stderr)
+        return 1
+    stamp = now()
+    record({'id': args.id, 'event': 'upload', 'uploaded': stamp, 'message': message, 'zip_sha256': manifest['zip']['sha256'],
+            'modeled_score': manifest['modeled_score'],
+            'tasks': {t: {'cost': manifest['rung3'][t]['cost'], 'ratio': manifest['rung3'][t]['ratio'],
+                          'ledger_id': manifest['rung3'][t]['id']} for t in TASKS}})
+    manifest.update(state='uploaded', uploaded=stamp, message=message)
+    save(manifest, mpath)
+    print(f'uploaded ({used + 1} of {DAY_LIMIT} today): {tail}')
+    print('next: tools/submit status (scoring takes about 45 minutes)')
+    return 0
+
+
+def cmd_status(args):
+    subs = submissions()
+    waiting = [s for s in subs if s.get('uploaded') and 'public_score' not in s and not s.get('failed')]
+    if waiting or args.refresh:
+        got = kaggle('competitions', 'submissions', COMPETITION, '-v', '--page-size', '100', timeout=180)
+        if got.returncode != 0:
+            print(f'submit: could not list submissions: {(got.stdout + got.stderr).strip()[-300:]}', file=sys.stderr)
+        else:
+            rows = list(csv.DictReader(got.stdout.splitlines()))
+            for s in waiting:
+                row = next((r for r in rows if (r.get('description') or '').startswith(s['id'])), None)
+                if not row:
+                    continue
+                state = (row.get('status') or '').lower()
+                score = row.get('publicScore') or ''
+                try:
+                    value = float(score)
+                except ValueError:
+                    value = None
+                if 'complete' in state and value is not None:
+                    record({'id': s['id'], 'event': 'score', 'scored': now(), 'public_score': value, 'kaggle_status': row.get('status')})
+                elif 'error' in state or 'fail' in state:
+                    record({'id': s['id'], 'event': 'score', 'scored': now(), 'failed': True, 'kaggle_status': row.get('status')})
+            subs = submissions()
+    if not subs:
+        print('no submissions yet')
+    for s in subs:
+        score = s.get('public_score')
+        shown = f'{score:.5f}' if isinstance(score, (int, float)) else ('FAILED' if s.get('failed') else 'not scored yet')
+        print(f'{s["id"]}  uploaded {s.get("uploaded", "-")}  modeled {s.get("modeled_score", 0):.5f}  board {shown}')
+    board = best_board_score()
+    print(f'best board score: {board:.5f}' if board is not None else 'best board score: none yet')
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(prog='submit', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    pack = sub.add_parser('pack', help='make runs/submit/<id>/submission.zip')
+    pack.add_argument('--sample', action='store_true', help="the organizers' sample submission")
+    pack.add_argument('--best', action='store_true', help='our best per task in the ledger (the default for a task not named)')
+    pack.add_argument('--invsqrt', help='a .kmb file')
+    pack.add_argument('--dqi', help='a .kmb file')
+    pack.add_argument('--dfthcsos', help='a directory with angle_k_*.kmb and submission.npz')
+    pack.set_defaults(fn=cmd_pack)
+    gate = sub.add_parser('gate', help='rung 3 on the packed bytes and the promote gate')
+    gate.add_argument('id')
+    gate.add_argument('--salts', type=int, default=3, help='salts for invsqrt and dfthcsos (default 3)')
+    gate.add_argument('--dqi-salts', type=int, default=8, help='salts for dqi (default 8)')
+    gate.add_argument('--official-on', choices=('auto', 'here', 'dell'), default='auto',
+                      help='where the official verifiers run: auto (default) sends dqi to the Dell, whose 16 GB runs '
+                           'would hold most of this PC, and runs the other two here')
+    gate.add_argument('--reuse', action='store_true',
+                      help='take an earlier rung-3 PASS of the same invsqrt or dqi bytes from the ledger')
+    gate.set_defaults(fn=cmd_gate)
+    up = sub.add_parser('upload', help='upload a GO to Kaggle')
+    up.add_argument('id')
+    up.add_argument('-m', '--message', help='a note added to the submission message')
+    up.add_argument('--spare', action='store_true', help="take the day's last upload")
+    up.set_defaults(fn=cmd_upload)
+    st = sub.add_parser('status', help='fetch scores and list our submissions')
+    st.add_argument('--refresh', action='store_true', help='ask Kaggle even when nothing is waiting for a score')
+    st.set_defaults(fn=cmd_status)
+    args = ap.parse_args()
+    if args.cmd == 'pack' and not (args.sample or args.best or args.invsqrt or args.dqi or args.dfthcsos):
+        ap.error('pack needs --sample, --best, or at least one named candidate')
+    if args.cmd in ('gate',) and (args.salts < 3 or args.dqi_salts < 3):
+        ap.error('rung 3 needs at least 3 salts')
+    return args.fn(args)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

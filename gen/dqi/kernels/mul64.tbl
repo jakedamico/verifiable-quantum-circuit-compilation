@@ -1,0 +1,20 @@
+# mul64: z w in GF(64) (coordinates in 1, a, .., a^5, a = g^65 in K)
+# made by docs/dqi/tools/gfkit.py tables; checked there on every input, proved by gen_dqi_kern
+kernel mul64
+regs z:6 w:6 o:6
+target mul64
+and e 380 16
+and 3 c0 e
+and d 340 18
+and 2a a80 3
+and 32 c80 2a
+and 18 600 29
+and 2e b80 f
+and 1e 780 21
+and 30 c00 2e
+and 26 980 2c
+and 7 1c0 1c
+and 21 840 30
+and 1 40 2b
+and 3b ec0 10
+and 3a e80 3b

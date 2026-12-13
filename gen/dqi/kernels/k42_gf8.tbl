@@ -1,0 +1,47 @@
+# k42-gf8: K = GF(8)[t]/(deg 4): 6 points of GF(8) and infinity, 6 products each
+# made by docs/dqi/tools/kern_tables.py; rows: form of all inputs, form of all inputs, output bits (hex)
+kernel k42-gf8
+regs x:12 y:12 z:12
+target mulK
+and 141 141000 5bc
+and 110 110000 af1
+and 51 51000 f4d
+and 7e0 7e0000 d5a
+and 6a1 6a1000 7ab
+and 6f0 6f0000 217
+and f0f f0f000 919
+and 250 250000 36f
+and d5f d5f000 a76
+and 260 260000 65d
+and d6f d6f000 532
+and 30 30000 c2b
+and a39 a39000 24e
+and 8ea 8ea000 503
+and 2d3 2d3000 74d
+and 664 664000 17e
+and c5d c5d000 47d
+and e8e e8e000 633
+and f27 f27000 b1b
+and 872 872000 ce1
+and 755 755000 7fa
+and 9c 9c000 e08
+and fbb fbb000 2e9
+and 8ee 8ee000 9f2
+and 189 189000 36a
+and 334 334000 b50
+and 2bd 2bd000 83a
+and 1fe 1fe000 c33
+and 77 77000 763
+and 2ca 2ca000 409
+and f67 f67000 19c
+and 8fc 8fc000 f83
+and 79b 79b000 e1f
+and f8e f8e000 843
+and e9 e9000 7c0
+and 772 772000 65c
+and 828 828000 42e
+and bf0 bf0000 19f
+and 3d8 3d8000 5b1
+and a0 a0000 b78
+and 888 888000 ae7
+and b50 b50000 ec9

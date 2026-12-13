@@ -1,0 +1,11 @@
+# dbb2ada3a4da — goodpjw2008's 6f78ecdd with one more Toffoli removed (Atakan Aldemir)
+
+- **File**: `data/public/dqi/dbb2ada3a4da.kmb`, 617,641,532 bytes
+- **SHA-256**: `dbb2ada3a4dade833935ab64cc26ebba05cdf4b27011c3607cee7eb8bddf9e24`
+- **Author**: Atakan Aldemir (Kaggle `atakanaldemir`). Core design, per the catalogue: Entangled Team (Tony Li, Areeb Ali) decoder 4b5721411adc (upstream: team ThemBones); goodpjw2008 (zero-test cuts, 6f78ecdd6360); Atakan Aldemir (one further cleanup)
+- **Source**: https://www.kaggle.com/code/atakanaldemir/qcc-shared-products-and-controlled-refits (version 15, published 2026-11-24 00:19; path `submission.zip:dqi.kmb`), as credited by the catalogue. Our bytes: https://www.kaggle.com/datasets/manwithacat/vqcc-apache-public-circuits, `circuits/dqi/dbb2ada3a4da.kmb` (dataset updated 2026-12-03 03:35 UTC), retrieved 2026-12-03 UTC through `tools/kfetch`.
+  Also in: https://www.kaggle.com/code/ruijiezhao666/vqcc-constrained-chemistry-and-verified-circuits; https://www.kaggle.com/code/ratnachand/vqcc-verified-floor-and-circuit-anatomy
+- **License**: Apache-2.0. Stated where: The catalogue's `licence_evidence` for the source it credits: "https://www.kaggle.com/code/atakanaldemir/qcc-shared-products-and-controlled-refits: notebook public; page footer read 2026-10-28: released under the Apache 2.0 open source license (confirmed per notebook by the owner flag)". We did not open that page ourselves (the Kaggle API returns no licence for a notebook); the catalogue dataset we took the bytes from has licence field `apache-2.0` (Kaggle API, read by us 2026-12-03) and admits only circuits whose source it confirmed as Apache 2.0.
+- **Use**: studied and measured, reference only
+- **Measured**: Q 900, Toffoli 316,122.1 per shot (318,961 as written), 2 failed shots (2 value, 0 phase), cost 307,626,064,785, 79.445x the reference (rung 1: `vqk verify dqi`, 102,400 shots of our draw, default salt; `runs/dqi/public/dbb2ada3a4da/verify.json`, no ledger entry); the catalogue lists 305,030,244,840 at zero failures and 305,785,268,656 expected over its salt sweep (96-draw sweep)
+- **What it is**: 318,961 static Toffolis, same width. Two failed shots on our default draw.

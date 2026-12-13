@@ -1,0 +1,28 @@
+# Competition data, downloads and third-party sources (never committed)
+data/
+vendor/
+community/
+# In a worktree these three are links to the main checkout (scripts/session/worktree.sh)
+/data
+/vendor
+/.venv
+
+# Builds and environments
+build/
+.venv/
+__pycache__/
+*.so
+*.pyd
+
+# Circuits and packages (dqi.kmb alone is ~900 MB)
+*.kmb
+*.zip
+runs/
+
+# Kaggle's own text, copied for reference (PLAN.md section 1 links the page)
+docs/kaggle-overview.md
+
+# Secrets
+.env
+kaggle.json
+access_token
